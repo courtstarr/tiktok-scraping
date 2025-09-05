@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "TikTok Google Sheets Analyzer",
+  "version": "1.0",
+  "description": "Analyzes TikTok profiles from Google Sheets and updates results",
+  "permissions": ["activeTab", "tabs", "storage", "scripting"],
+  "host_permissions": ["*://www.tiktok.com/*", "*://docs.google.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://www.tiktok.com/@*"],
+      "js": ["tiktok-content.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["*://docs.google.com/spreadsheets/*"],
+      "js": ["sheets-content.js"],
+      "run_at": "document_end"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "TikTok Google Sheets Analyzer"
+  }
+}

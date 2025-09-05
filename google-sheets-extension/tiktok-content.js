@@ -1,0 +1,393 @@
+// Content script for TikTok analysis (based on your existing extension)
+
+// Function to parse view count string (e.g., "41.2M", "18.5K", "4921")
+function parseViewCount(viewCountStr) {
+  const cleanStr = viewCountStr.replace(/[^\d.KM]/g, "");
+
+  if (cleanStr.includes("M")) {
+    return parseFloat(cleanStr.replace("M", "")) * 1000000;
+  } else if (cleanStr.includes("K")) {
+    return parseFloat(cleanStr.replace("K", "")) * 1000;
+  } else {
+    return parseFloat(cleanStr) || 0;
+  }
+}
+
+// Function to extract video links from the current page
+function extractVideoLinks() {
+  const videoLinks = [];
+  const linkElements = document.querySelectorAll('a[href*="/video/"]');
+
+  for (const link of linkElements) {
+    const href = link.href;
+    const videoId = href.match(/\/video\/(\d+)/)?.[1];
+    if (videoId) {
+      videoLinks.push({
+        url: href,
+        videoId: videoId,
+        element: link,
+      });
+    }
+  }
+
+  return videoLinks;
+}
+
+// Function to extract date from a video page
+async function extractDateFromVideoPage(videoUrl) {
+  return new Promise((resolve) => {
+    // Open video in new tab
+    const newWindow = window.open(videoUrl, "_blank");
+
+    if (!newWindow) {
+      resolve(null);
+      return;
+    }
+
+    // Wait for page to load
+    setTimeout(() => {
+      try {
+        // Look for date elements on the video page
+        const dateSelectors = [
+          '[data-e2e="browser-nickname"]', // Main date location - contains "21h ago", "2d ago", etc.
+          '[data-e2e="video-views"] + span', // Date often appears near view count
+          '[data-e2e="browse-video-desc"] + div', // Date in description area
+          "time", // HTML time elements
+          '[class*="time"]', // Elements with time in class name
+          '[class*="date"]', // Elements with date in class name
+        ];
+
+        let dateText = null;
+        for (const selector of dateSelectors) {
+          const element = newWindow.document.querySelector(selector);
+          if (element && element.textContent.trim()) {
+            const text = element.textContent.trim();
+
+            // For browser-nickname element, extract just the date part
+            if (selector === '[data-e2e="browser-nickname"]') {
+              // Look for patterns like "21h ago", "2d ago", "8-19", etc.
+              const dateMatch = text.match(
+                /(\d+[hdwm]\s+ago|\d+-\d+|\d+\/\d+\/\d+|\d{4}-\d{2}-\d{2})/
+              );
+              if (dateMatch) {
+                dateText = dateMatch[1];
+                break;
+              }
+            } else {
+              // For other selectors, use the full text
+              if (
+                text.match(/\d+[hdwm]\s+ago|\d+\/\d+\/\d+|\d{4}-\d{2}-\d{2}/)
+              ) {
+                dateText = text;
+                break;
+              }
+            }
+          }
+        }
+
+        // If no specific date found, look for any text that might contain date info
+        if (!dateText) {
+          const allText = newWindow.document.body.textContent;
+          const dateMatch = allText.match(
+            /(\d+[hdwm]\s+ago|\d+-\d+|\d+\/\d+\/\d+|\d{4}-\d{2}-\d{2})/
+          );
+          if (dateMatch) {
+            dateText = dateMatch[1];
+          }
+        }
+
+        newWindow.close();
+        resolve(dateText);
+      } catch (error) {
+        newWindow.close();
+        resolve(null);
+      }
+    }, 2000); // Wait 2 seconds for page to load
+  });
+}
+
+// Function to parse relative date (e.g., "2d ago", "3h ago", "8-19")
+function parseRelativeDate(dateText) {
+  if (!dateText) return null;
+
+  const now = new Date();
+
+  // Handle relative time formats like "21h ago", "2d ago"
+  const relativeMatch = dateText.match(/(\d+)([hdwm])\s+ago/);
+  if (relativeMatch) {
+    const value = parseInt(relativeMatch[1]);
+    const unit = relativeMatch[2];
+
+    switch (unit) {
+      case "h": // hours
+        return new Date(now.getTime() - value * 60 * 60 * 1000);
+      case "d": // days
+        return new Date(now.getTime() - value * 24 * 60 * 60 * 1000);
+      case "w": // weeks
+        return new Date(now.getTime() - value * 7 * 24 * 60 * 60 * 1000);
+      case "m": // months (approximate)
+        return new Date(now.getTime() - value * 30 * 24 * 60 * 60 * 1000);
+      default:
+        return null;
+    }
+  }
+
+  // Handle date formats like "8-19" (month-day)
+  const monthDayMatch = dateText.match(/(\d+)-(\d+)/);
+  if (monthDayMatch) {
+    const month = parseInt(monthDayMatch[1]);
+    const day = parseInt(monthDayMatch[2]);
+    const currentYear = now.getFullYear();
+
+    // Create date for this year
+    const date = new Date(currentYear, month - 1, day);
+
+    // If the date is in the future, assume it's from last year
+    if (date > now) {
+      date.setFullYear(currentYear - 1);
+    }
+
+    return date;
+  }
+
+  // Handle full date formats like "8/19/2023" or "2023-08-19"
+  const fullDateMatch = dateText.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (fullDateMatch) {
+    const month = parseInt(fullDateMatch[1]);
+    const day = parseInt(fullDateMatch[2]);
+    const year = parseInt(fullDateMatch[3]);
+    return new Date(year, month - 1, day);
+  }
+
+  return null;
+}
+
+// Function to detect and remove outliers using IQR method
+function removeOutliers(viewCounts) {
+  if (viewCounts.length < 4) return viewCounts; // Need at least 4 values for IQR
+
+  const sorted = [...viewCounts].sort((a, b) => a - b);
+  const q1Index = Math.floor(sorted.length * 0.25);
+  const q3Index = Math.floor(sorted.length * 0.75);
+  const q1 = sorted[q1Index];
+  const q3 = sorted[q3Index];
+  const iqr = q3 - q1;
+  const lowerBound = q1 - 1.5 * iqr;
+  const upperBound = q3 + 1.5 * iqr;
+
+  const outliers = viewCounts.filter(
+    (count) => count < lowerBound || count > upperBound
+  );
+  const trimmed = viewCounts.filter(
+    (count) => count >= lowerBound && count <= upperBound
+  );
+
+  return { outliers, trimmed };
+}
+
+// Function to get all non-pinned video links
+function getAllNonPinnedVideoLinks() {
+  const viewCountElements = document.querySelectorAll(
+    '[data-e2e="video-views"]'
+  );
+  const videoLinks = [];
+
+  for (let i = 0; i < viewCountElements.length; i++) {
+    const element = viewCountElements[i];
+    const postContainer = element.closest('[data-e2e="user-post-item"]');
+
+    if (postContainer) {
+      const pinnedBadge = postContainer.querySelector(
+        '[data-e2e="video-card-badge"]'
+      );
+      if (pinnedBadge && pinnedBadge.textContent.trim() === "Pinned") {
+        continue; // Skip pinned posts
+      }
+
+      const videoLink = postContainer.querySelector('a[href*="/video/"]');
+      if (videoLink) {
+        const videoId = videoLink.href.match(/\/video\/(\d+)/)?.[1];
+        if (videoId) {
+          const viewCount = parseViewCount(element.textContent.trim());
+          videoLinks.push({
+            index: i,
+            videoId: videoId,
+            url: videoLink.href,
+            viewCount: viewCount,
+          });
+        }
+      }
+    }
+  }
+
+  return videoLinks;
+}
+
+// Function to find the cutoff index for videos posted in the last 30 days using binary search
+async function find30DayCutoff(videoLinks) {
+  if (videoLinks.length === 0) return 0;
+
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  let left = 0;
+  let right = videoLinks.length - 1;
+  let cutoffIndex = 0;
+
+  // Check the first video (most recent)
+  const firstVideo = videoLinks[0];
+  const firstDate = await getVideoDate(firstVideo.url);
+
+  if (firstDate && firstDate >= thirtyDaysAgo) {
+    // First video is within 30 days, check the last video
+    const lastVideo = videoLinks[videoLinks.length - 1];
+    const lastDate = await getVideoDate(lastVideo.url);
+
+    if (lastDate && lastDate < thirtyDaysAgo) {
+      // Last video is older than 30 days, do binary search
+      while (left <= right) {
+        const mid = Math.floor((left + right) / 2);
+        const midVideo = videoLinks[mid];
+        const midDate = await getVideoDate(midVideo.url);
+
+        if (midDate && midDate >= thirtyDaysAgo) {
+          // This video is within 30 days, check the next one
+          cutoffIndex = mid + 1;
+          left = mid + 1;
+        } else {
+          // This video is older than 30 days, check earlier
+          right = mid - 1;
+        }
+      }
+    } else {
+      // All videos are within 30 days
+      cutoffIndex = videoLinks.length;
+    }
+  } else {
+    // First video is older than 30 days, no recent videos
+    cutoffIndex = 0;
+  }
+
+  return cutoffIndex;
+}
+
+// Helper function to get video date
+async function getVideoDate(videoUrl) {
+  try {
+    const dateText = await extractDateFromVideoPage(videoUrl);
+    return dateText ? parseRelativeDate(dateText) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+// Function to calculate average view count with 30-day analysis
+async function calculateAverageViewCount() {
+  const videoLinks = getAllNonPinnedVideoLinks();
+
+  if (videoLinks.length === 0) {
+    return {
+      average: 0,
+      total: 0,
+      count: 0,
+      last30DaysCount: 0,
+      last30DaysAverage: 0,
+      videos: [],
+    };
+  }
+
+  // Find cutoff for last 30 days using binary search
+  const cutoffIndex = await find30DayCutoff(videoLinks);
+  const last30DaysVideos = videoLinks.slice(0, cutoffIndex);
+
+  // Calculate stats for all videos
+  const allViewCounts = videoLinks
+    .map((v) => v.viewCount)
+    .filter((count) => count > 0);
+  const total = allViewCounts.reduce((sum, count) => sum + count, 0);
+  const average = allViewCounts.length > 0 ? total / allViewCounts.length : 0;
+
+  // Detect outliers and calculate trimmed averages
+  const allOutlierAnalysis = removeOutliers(allViewCounts);
+  const allTrimmedAverage =
+    allOutlierAnalysis.trimmed.length > 0
+      ? allOutlierAnalysis.trimmed.reduce((sum, count) => sum + count, 0) /
+        allOutlierAnalysis.trimmed.length
+      : 0;
+
+  // Calculate stats for last 30 days only
+  const last30DaysViewCounts = last30DaysVideos
+    .map((v) => v.viewCount)
+    .filter((count) => count > 0);
+  const last30DaysTotal = last30DaysViewCounts.reduce(
+    (sum, count) => sum + count,
+    0
+  );
+  const last30DaysAverage =
+    last30DaysViewCounts.length > 0
+      ? last30DaysTotal / last30DaysViewCounts.length
+      : 0;
+
+  // Detect outliers in last 30 days
+  const last30DaysOutlierAnalysis = removeOutliers(last30DaysViewCounts);
+  const last30DaysTrimmedAverage =
+    last30DaysOutlierAnalysis.trimmed.length > 0
+      ? last30DaysOutlierAnalysis.trimmed.reduce(
+          (sum, count) => sum + count,
+          0
+        ) / last30DaysOutlierAnalysis.trimmed.length
+      : 0;
+
+  return {
+    average: average,
+    total: total,
+    count: allViewCounts.length,
+    last30DaysCount: last30DaysVideos.length,
+    last30DaysAverage: last30DaysAverage,
+    allTrimmedAverage: allTrimmedAverage,
+    last30DaysTrimmedAverage: last30DaysTrimmedAverage,
+    allOutliers: allOutlierAnalysis.outliers,
+    last30DaysOutliers: last30DaysOutlierAnalysis.outliers,
+    videos: videoLinks.map((v) => ({
+      views: v.viewCount,
+      videoId: v.videoId,
+      url: v.url,
+    })),
+    totalVideos: last30DaysVideos.length,
+    avgViews: last30DaysAverage,
+  };
+}
+
+// Listen for analysis requests
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "analyzeProfile") {
+    analyzeProfile().then((result) => {
+      sendResponse({ type: "analysisComplete", data: result });
+    });
+    return true; // Keep message channel open
+  }
+});
+
+async function analyzeProfile() {
+  try {
+    // Wait for page to load
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    // Check if profile exists
+    const isPrivateOrNotFound =
+      document.querySelector("text=This account is private") ||
+      document.querySelector("text=Couldn't find this account");
+
+    if (isPrivateOrNotFound) {
+      throw new Error("Profile is private or doesn't exist");
+    }
+
+    // Calculate analytics
+    const result = await calculateAverageViewCount();
+
+    return result;
+  } catch (error) {
+    console.error("Error analyzing profile:", error);
+    return { error: error.message };
+  }
+}
