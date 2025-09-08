@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TikTok Username Analyzer</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+        background: #f8fafc;
+        min-height: 100vh;
+        color: #1e293b;
+      }
+
+      .container {
+        background: white;
+        border-radius: 12px;
+        padding: 30px;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        border: 1px solid #e2e8f0;
+      }
+
+      h1 {
+        text-align: center;
+        margin-bottom: 30px;
+        font-size: 2.5em;
+        color: #1e293b;
+        font-weight: 700;
+      }
+
+      .instructions {
+        background: #f1f5f9;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 30px;
+        line-height: 1.6;
+        border: 1px solid #e2e8f0;
+      }
+
+      .input-section {
+        margin-bottom: 30px;
+      }
+
+      label {
+        display: block;
+        margin-bottom: 10px;
+        font-weight: 600;
+        font-size: 1.1em;
+      }
+
+      textarea {
+        width: 100%;
+        height: 150px;
+        padding: 15px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        font-size: 14px;
+        font-family: monospace;
+        resize: vertical;
+        box-sizing: border-box;
+        background: white;
+      }
+
+      textarea:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+      }
+
+      .button-group {
+        display: flex;
+        gap: 15px;
+        margin-bottom: 30px;
+        flex-wrap: wrap;
+      }
+
+      button {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        flex: 1;
+        min-width: 150px;
+      }
+
+      .primary-btn {
+        background: #1e293b;
+        color: white;
+        border: none;
+        font-weight: 600;
+      }
+
+      .primary-btn:hover {
+        background: #0f172a;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(30, 41, 59, 0.3);
+      }
+
+      .secondary-btn {
+        background: white;
+        color: #6b7280;
+        border: 1px solid #d1d5db;
+      }
+
+      .secondary-btn:hover {
+        background: #f9fafb;
+        border-color: #9ca3af;
+        color: #374151;
+      }
+
+      .status {
+        background: #f1f5f9;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-weight: 500;
+        display: none;
+        border: 1px solid #e2e8f0;
+      }
+
+      .status.show {
+        display: block;
+      }
+
+      .progress {
+        background: #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        height: 8px;
+        margin-bottom: 20px;
+        display: none;
+      }
+
+      .progress.show {
+        display: block;
+      }
+
+      .progress-bar {
+        height: 100%;
+        background: #3b82f6;
+        width: 0%;
+        transition: width 0.3s ease;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+        border-radius: 8px;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+      }
+
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #e2e8f0;
+        color: #1e293b;
+      }
+
+      th {
+        background: #f8fafc;
+        font-weight: 600;
+        position: sticky;
+        top: 0;
+        color: #374151;
+      }
+
+      tr:hover {
+        background: #f8fafc;
+      }
+
+      .username {
+        font-weight: 600;
+        color: #3b82f6;
+      }
+
+      .status-success {
+        color: #4caf50;
+        font-weight: 600;
+      }
+
+      .status-error {
+        color: #f44336;
+        font-weight: 600;
+      }
+
+      .number {
+        text-align: right;
+        font-family: monospace;
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 15px;
+        margin-bottom: 30px;
+      }
+
+      .stat-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        text-align: center;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+      }
+
+      .stat-number {
+        font-size: 2em;
+        font-weight: bold;
+        margin-bottom: 5px;
+        color: #1e293b;
+      }
+
+      .stat-label {
+        color: #6b7280;
+        font-size: 0.9em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🎵 TikTok Username Analyzer</h1>
+
+      <div class="instructions">
+        <h3>How to use:</h3>
+        <ol>
+          <li><strong>Install the TikTok extension first:</strong> Load the extension from the <code>tiktok-extension</code> folder in Chrome</li>
+          <li>Paste usernames (one per line) in the text area below</li>
+          <li>Click "Start Analysis" to begin processing</li>
+          <li>The analyzer will open TikTok profiles and use the extension to analyze them</li>
+          <li>Watch the results populate in the table below</li>
+          <li>Use "Export to CSV" to download your results</li>
+        </ol>
+        <p>
+          <strong>Requirements:</strong> 
+          <ul>
+            <li>Chrome browser with the TikTok extension installed</li>
+            <li>Pop-ups must be allowed for this site</li>
+            <li>The extension must be enabled and working on TikTok pages</li>
+          </ul>
+        </p>
+      </div>
+
+      <div class="input-section">
+        <label for="usernames">Paste usernames here (one per line):</label>
+        <textarea
+          id="usernames"
+          placeholder="mrbeast&#10;charlidamelio&#10;addisonre&#10;zachking&#10;spencerx"
+        ></textarea>
+      </div>
+
+      <div class="button-group">
+        <button id="startBtn" class="primary-btn">Start Analysis</button>
+        <button id="stopBtn" class="secondary-btn" disabled>
+          Stop Analysis
+        </button>
+        <button id="clearBtn" class="secondary-btn">Clear Results</button>
+        <button id="exportBtn" class="secondary-btn">Export to CSV</button>
+      </div>
+
+      <div class="progress" id="progress">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div class="status" id="status"></div>
+
+      <div class="stats" id="stats">
+        <div class="stat-card">
+          <div class="stat-number" id="totalCount">0</div>
+          <div class="stat-label">Total Users</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="processedCount">0</div>
+          <div class="stat-label">Processed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="successCount">0</div>
+          <div class="stat-label">Successful</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="errorCount">0</div>
+          <div class="stat-label">Errors</div>
+        </div>
+      </div>
+
+      <table id="resultsTable" class="hidden">
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Posts Analyzed</th>
+            <th>Posts 30d</th>
+            <th>Views</th>
+            <th>Avg Views</th>
+            <th>Avg Views (Trim)</th>
+            <th>Avg 30d</th>
+            <th>Avg 30d (Trim)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody"></tbody>
+      </table>
+    </div>
+
+    <script>
+      let isAnalyzing = false;
+      let currentIndex = 0;
+      let usernames = [];
+      let results = {};
+
+      // DOM elements
+      const startBtn = document.getElementById("startBtn");
+      const stopBtn = document.getElementById("stopBtn");
+      const clearBtn = document.getElementById("clearBtn");
+      const exportBtn = document.getElementById("exportBtn");
+      const usernamesTextarea = document.getElementById("usernames");
+      const status = document.getElementById("status");
+      const progress = document.getElementById("progress");
+      const progressBar = document.getElementById("progressBar");
+      const resultsTable = document.getElementById("resultsTable");
+      const resultsBody = document.getElementById("resultsBody");
+
+      // Stats elements
+      const totalCount = document.getElementById("totalCount");
+      const processedCount = document.getElementById("processedCount");
+      const successCount = document.getElementById("successCount");
+      const errorCount = document.getElementById("errorCount");
+
+      // Event listeners
+      startBtn.addEventListener("click", startAnalysis);
+      stopBtn.addEventListener("click", stopAnalysis);
+      clearBtn.addEventListener("click", clearResults);
+      exportBtn.addEventListener("click", exportToCSV);
+
+      function showStatus(message, type = "info") {
+        status.textContent = message;
+        status.className = `status show ${type}`;
+      }
+
+      function updateProgress(current, total) {
+        const percentage = (current / total) * 100;
+        progressBar.style.width = `${percentage}%`;
+        showStatus(`Processing ${current}/${total} users...`, "info");
+      }
+
+      function updateStats() {
+        const total = usernames.length;
+        const processed = Object.keys(results).length;
+        const successful = Object.values(results).filter(
+          (r) => !r.error
+        ).length;
+        const errors = Object.values(results).filter((r) => r.error).length;
+
+        totalCount.textContent = total;
+        processedCount.textContent = processed;
+        successCount.textContent = successful;
+        errorCount.textContent = errors;
+      }
+
+      async function startAnalysis() {
+        if (isAnalyzing) return;
+
+        // Get usernames from textarea
+        const usernamesText = usernamesTextarea.value.trim();
+        if (!usernamesText) {
+          showStatus("Please enter some usernames first!", "error");
+          return;
+        }
+
+        usernames = usernamesText
+          .split("\n")
+          .map((u) => u.trim().replace("@", ""))
+          .filter((u) => u.length > 0);
+
+        if (usernames.length === 0) {
+          showStatus("No valid usernames found!", "error");
+          return;
+        }
+
+        isAnalyzing = true;
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        progress.classList.add("show");
+        resultsTable.classList.remove("hidden");
+        results = {};
+
+        showStatus(`Starting analysis of ${usernames.length} users...`, "info");
+        updateStats();
+
+        // Process each username
+        for (let i = 0; i < usernames.length; i++) {
+          if (!isAnalyzing) break;
+
+          currentIndex = i;
+          const username = usernames[i];
+
+          try {
+            showStatus(`Analyzing @${username}...`, "info");
+            updateProgress(i, usernames.length);
+
+            // Analyze the TikTok profile
+            const analysisResult = await analyzeTikTokProfile(username);
+            results[username] = analysisResult;
+
+            // Update the table
+            updateTableRow(username, analysisResult);
+            updateStats();
+
+            showStatus(`✅ @${username} completed`, "success");
+
+            // Delay between users
+            if (i < usernames.length - 1) {
+              await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+          } catch (error) {
+            console.error(`Error analyzing @${username}:`, error);
+            results[username] = { error: error.message };
+            updateTableRow(username, { error: error.message });
+            updateStats();
+            showStatus(`❌ @${username} failed: ${error.message}`, "error");
+          }
+        }
+
+        if (isAnalyzing) {
+          showStatus("✅ Analysis complete!", "success");
+          isAnalyzing = false;
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+        }
+      }
+
+      function stopAnalysis() {
+        isAnalyzing = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        showStatus("⏹️ Analysis stopped", "info");
+      }
+
+      function clearResults() {
+        results = {};
+        resultsBody.innerHTML = "";
+        resultsTable.classList.add("hidden");
+        updateStats();
+        showStatus("Results cleared", "info");
+      }
+
+      async function analyzeTikTokProfile(username) {
+        return new Promise((resolve) => {
+          // Open TikTok profile in new tab
+          const newTab = window.open(
+            `https://www.tiktok.com/@${username}`,
+            "_blank"
+          );
+
+          if (!newTab) {
+            resolve({ error: "Could not open TikTok profile. Please allow pop-ups." });
+            return;
+          }
+
+          // Listen for messages from the extension
+          const messageHandler = (event) => {
+            console.log("Received message:", event.data);
+            // Only handle messages from TikTok tabs
+            if (event.data.type === "TIKTOK_ANALYSIS_RESULT" && 
+                event.data.username === username) {
+              console.log("Processing result for", username, ":", event.data.data);
+              window.removeEventListener("message", messageHandler);
+              clearInterval(localStorageInterval);
+              newTab.close();
+              resolve(event.data.data);
+            }
+          };
+
+          window.addEventListener("message", messageHandler);
+
+          // Also check localStorage as fallback
+          const checkLocalStorage = () => {
+            const stored = localStorage.getItem(`tiktok_analysis_${username}`);
+            if (stored) {
+              try {
+                const data = JSON.parse(stored);
+                if (data.type === "TIKTOK_ANALYSIS_RESULT" && data.username === username) {
+                  console.log("Found result in localStorage:", data);
+                  window.removeEventListener("message", messageHandler);
+                  clearInterval(localStorageInterval);
+                  newTab.close();
+                  localStorage.removeItem(`tiktok_analysis_${username}`);
+                  resolve(data.data);
+                }
+              } catch (e) {
+                console.error("Error parsing localStorage data:", e);
+              }
+            }
+          };
+
+          // Check localStorage every 2 seconds
+          const localStorageInterval = setInterval(checkLocalStorage, 2000);
+
+          // Timeout after 20 seconds
+          setTimeout(() => {
+            window.removeEventListener("message", messageHandler);
+            clearInterval(localStorageInterval);
+            newTab.close();
+            resolve({ 
+              error: "Analysis timeout. Make sure the TikTok extension is installed and enabled, then try again." 
+            });
+          }, 20000);
+
+          // Show status that analysis is starting
+          setTimeout(() => {
+            showStatus(`Opening @${username} profile for analysis...`, "info");
+          }, 1000);
+        });
+      }
+
+      function updateTableRow(username, data) {
+        const existingRow = document.querySelector(
+          `tr[data-username="${username}"]`
+        );
+
+        if (existingRow) {
+          existingRow.remove();
+        }
+
+        const row = document.createElement("tr");
+        row.setAttribute("data-username", username);
+
+        if (data.error) {
+          row.innerHTML = `
+                    <td class="username">@${username}</td>
+                    <td class="number">-</td>
+                    <td class="number">-</td>
+                    <td class="number">-</td>
+                    <td class="number">-</td>
+                    <td class="number">-</td>
+                    <td class="number">-</td>
+                    <td class="number">-</td>
+                    <td class="status-error">ERROR</td>
+                `;
+        } else {
+          const postsAnalyzed = data.count || 0;
+          const posts30d = data.last30DaysCount || 0;
+          const totalViews = data.total || 0;
+          const avgViews = data.average || 0;
+          const trimmedAvg = data.allTrimmedAverage || calculateTrimmedAverage(data.videos || []);
+          const avg30d = data.last30DaysAverage || 0;
+          const avg30dTrim = data.last30DaysTrimmedAverage || 0;
+
+          row.innerHTML = `
+                    <td class="username">@${username}</td>
+                    <td class="number">${postsAnalyzed}</td>
+                    <td class="number">${posts30d}</td>
+                    <td class="number">${totalViews.toLocaleString()}</td>
+                    <td class="number">${avgViews.toLocaleString()}</td>
+                    <td class="number">${trimmedAvg.toLocaleString()}</td>
+                    <td class="number">${avg30d.toLocaleString()}</td>
+                    <td class="number">${avg30dTrim.toLocaleString()}</td>
+                    <td class="status-success">SUCCESS</td>
+                `;
+        }
+
+        resultsBody.appendChild(row);
+      }
+
+      function calculateTrimmedAverage(videos) {
+        if (!videos || videos.length === 0) return 0;
+
+        const views = videos.map((v) => v.views).filter((v) => v > 0);
+        if (views.length === 0) return 0;
+
+        const sorted = [...views].sort((a, b) => a - b);
+        const trimCount = Math.floor(sorted.length * 0.2);
+        const trimmed = sorted.slice(trimCount, sorted.length - trimCount);
+
+        if (trimmed.length === 0) return 0;
+
+        const sum = trimmed.reduce((acc, val) => acc + val, 0);
+        return Math.round(sum / trimmed.length);
+      }
+
+      function exportToCSV() {
+        if (Object.keys(results).length === 0) {
+          showStatus("No results to export!", "error");
+          return;
+        }
+
+        const headers = [
+          "Username",
+          "Posts Analyzed",
+          "Posts 30d",
+          "Views",
+          "Avg Views",
+          "Avg Views (Trim)",
+          "Avg 30d",
+          "Avg 30d (Trim)",
+          "Status",
+        ];
+        const csvContent = [
+          headers.join(","),
+          ...Object.entries(results).map(([username, data]) => {
+            if (data.error) {
+              return [username, "", "", "", "", "", "", "", "ERROR"].join(",");
+            } else {
+              const postsAnalyzed = data.count || 0;
+              const posts30d = data.last30DaysCount || 0;
+              const totalViews = data.total || 0;
+              const avgViews = data.average || 0;
+              const trimmedAvg = data.allTrimmedAverage || calculateTrimmedAverage(data.videos || []);
+              const avg30d = data.last30DaysAverage || 0;
+              const avg30dTrim = data.last30DaysTrimmedAverage || 0;
+
+              return [
+                username,
+                postsAnalyzed,
+                posts30d,
+                totalViews,
+                avgViews,
+                trimmedAvg,
+                avg30d,
+                avg30dTrim,
+                "SUCCESS",
+              ].join(",");
+            }
+          }),
+        ].join("\n");
+
+        const blob = new Blob([csvContent], { type: "text/csv" });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `tiktok-analysis-${
+          new Date().toISOString().split("T")[0]
+        }.csv`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+
+        showStatus("CSV exported successfully!", "success");
+      }
+
+      // Initialize
+      updateStats();
+    </script>
+  </body>
+</html>

@@ -177,7 +177,10 @@ function formatDate(date) {
 
 // Function to detect and remove outliers using IQR method
 function removeOutliers(viewCounts) {
-  if (viewCounts.length < 4) return viewCounts; // Need at least 4 values for IQR
+  if (viewCounts.length < 4) {
+    // Return the original array as both outliers and trimmed when not enough data
+    return { outliers: [], trimmed: viewCounts };
+  }
 
   const sorted = [...viewCounts].sort((a, b) => a - b);
   const q1Index = Math.floor(sorted.length * 0.25);
@@ -206,9 +209,12 @@ function removeOutliers(viewCounts) {
 
 // Function to get all non-pinned video links
 function getAllNonPinnedVideoLinks() {
+  console.log("Looking for video elements...");
   const viewCountElements = document.querySelectorAll(
     '[data-e2e="video-views"]'
   );
+  console.log(`Found ${viewCountElements.length} view count elements`);
+
   const videoLinks = [];
 
   for (let i = 0; i < viewCountElements.length; i++) {
@@ -238,11 +244,18 @@ function getAllNonPinnedVideoLinks() {
             url: videoLink.href,
             viewCount: viewCount,
           });
+        } else {
+          console.log(`Video ${i}: No video ID found in ${videoLink.href}`);
         }
+      } else {
+        console.log(`Video ${i}: No video link found in post container`);
       }
+    } else {
+      console.log(`Video ${i}: No post container found`);
     }
   }
 
+  console.log(`Total video links found: ${videoLinks.length}`);
   return videoLinks;
 }
 
@@ -422,10 +435,115 @@ async function calculateAverageViewCount() {
     last30DaysTrimmedAverage: last30DaysTrimmedAverage,
     allOutliers: allOutlierAnalysis.outliers,
     last30DaysOutliers: last30DaysOutlierAnalysis.outliers,
+    videos: videoLinks.map((v) => ({
+      views: v.viewCount,
+      url: v.url,
+      videoId: v.videoId,
+    })),
   };
 }
 
-// Function to add the analyze button
+// Function to run analysis automatically
+async function runAutoAnalysis() {
+  try {
+    console.log("Starting automatic TikTok analysis...");
+    console.log("Current URL:", window.location.href);
+    console.log("Page loaded, DOM ready:", document.readyState);
+
+    // Wait a bit more for TikTok's dynamic content to load
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    const result = await calculateAverageViewCount();
+    console.log("Analysis result:", result);
+
+    if (result.count === 0) {
+      console.log("No view counts found on this page.");
+
+      // Extract username from URL
+      const username =
+        window.location.pathname.split("/@")[1]?.split("/")[0] || "unknown";
+
+      // Send error back to analyzer
+      const errorData = {
+        type: "TIKTOK_ANALYSIS_RESULT",
+        username: username,
+        data: { error: "No view counts found on this page" },
+      };
+
+      localStorage.setItem(
+        `tiktok_analysis_${username}`,
+        JSON.stringify(errorData)
+      );
+      window.postMessage(errorData, "*");
+      if (window.opener) {
+        window.opener.postMessage(errorData, "*");
+      }
+      return;
+    }
+
+    // Extract username from URL
+    const username =
+      window.location.pathname.split("/@")[1]?.split("/")[0] || "unknown";
+
+    console.log(`Analysis complete for @${username}:`, result);
+
+    // Send result back to analyzer via localStorage and postMessage
+    const analysisData = {
+      type: "TIKTOK_ANALYSIS_RESULT",
+      username: username,
+      data: {
+        average: result.average,
+        total: result.total,
+        count: result.count,
+        last30DaysCount: result.last30DaysCount,
+        last30DaysAverage: result.last30DaysAverage,
+        allTrimmedAverage: result.allTrimmedAverage,
+        last30DaysTrimmedAverage: result.last30DaysTrimmedAverage,
+        videos: result.videos || [],
+      },
+    };
+
+    // Store in localStorage for the analyzer to pick up
+    localStorage.setItem(
+      `tiktok_analysis_${username}`,
+      JSON.stringify(analysisData)
+    );
+
+    // Also try postMessage
+    window.postMessage(analysisData, "*");
+
+    // Try to communicate with parent window
+    if (window.opener) {
+      window.opener.postMessage(analysisData, "*");
+    }
+
+    console.log("Results sent to analyzer");
+  } catch (error) {
+    console.error("Error in auto analysis:", error);
+    console.error("Error stack:", error.stack);
+
+    // Send error back to analyzer
+    const username =
+      window.location.pathname.split("/@")[1]?.split("/")[0] || "unknown";
+
+    const errorData = {
+      type: "TIKTOK_ANALYSIS_RESULT",
+      username: username,
+      data: { error: error.message },
+    };
+
+    localStorage.setItem(
+      `tiktok_analysis_${username}`,
+      JSON.stringify(errorData)
+    );
+    window.postMessage(errorData, "*");
+    if (window.opener) {
+      window.opener.postMessage(errorData, "*");
+    }
+  }
+}
+
+// Function to add the analyze button (for manual use)
 function addAnalyzeButton() {
   // Check if button already exists
   if (document.getElementById("tiktok-analyzer-btn")) {
@@ -523,20 +641,29 @@ function addAnalyzeButton() {
   document.body.appendChild(button);
 }
 
-// Wait for page to load and add button
+// Wait for page to load and run auto-analysis
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", addAnalyzeButton);
+  document.addEventListener("DOMContentLoaded", () => {
+    // Wait a bit for TikTok to load, then run analysis
+    setTimeout(runAutoAnalysis, 3000);
+    addAnalyzeButton(); // Also add button for manual use
+  });
 } else {
+  // Page already loaded, run analysis after a delay
+  setTimeout(runAutoAnalysis, 3000);
   addAnalyzeButton();
 }
 
-// Also add button when navigating (for SPA behavior)
+// Also run analysis when navigating (for SPA behavior)
 let lastUrl = location.href;
 new MutationObserver(() => {
   const url = location.href;
   if (url !== lastUrl) {
     lastUrl = url;
-    // Small delay to let the page render
-    setTimeout(addAnalyzeButton, 1000);
+    // Small delay to let the page render, then run analysis
+    setTimeout(() => {
+      runAutoAnalysis();
+      addAnalyzeButton();
+    }, 2000);
   }
 }).observe(document, { subtree: true, childList: true });
